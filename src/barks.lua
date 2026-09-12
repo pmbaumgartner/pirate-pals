@@ -35,8 +35,9 @@ local function deliver(unit, x, y, lines, color, roleKey)
   local last = lastAt[key]
   if last and engine.gt - last < THROTTLE then return false end
   if engine.banner.t < engine.banner.dur then return false end
+  local admitted = engine.addFloat(x + 8, y - 14, util.pick(lines), color or CO.white, 1, true)
+  if not admitted then return false end
   lastAt[key] = engine.gt
-  engine.addFloat(x + 8, y - 14, util.pick(lines), color or CO.white, 1)
   audio.motif(roleKey or unit.role)
   return true
 end

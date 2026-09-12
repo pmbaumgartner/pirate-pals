@@ -32,14 +32,22 @@ taps, a sea tap, and Z presses so hex sailing and the timing bar actually
 run — then quits with `SMOKE OK` on success; any Lua error aborts the run.
 Works headless under `xvfb-run` for CI. Add `--shots` to also dump
 per-state PNGs into the LÖVE save directory for screenshot checks.
+For reproducible visual checks, run:
+
+    love . --smoke --shots --seed=42
+
+CI runs seeds `42`, `7`, and `123`, retaining seed-specific logs and
+screenshots even on failure. Smoke includes deterministic co-op
+continuation and crowded combat-feedback checks; rendered text is checked
+for canvas bounds, overlap, and contrast.
 
 ## Unit tests
 
 The pure modules have plain-Lua tests (no LÖVE needed; any Lua 5.1+ or
 `texlua` works). Run from the project root:
 
-    lua tests/grid_test.lua
-    lua tests/timing_test.lua
+    make check
+    make test
 
 ## Releases
 

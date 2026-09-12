@@ -9,6 +9,7 @@ return function(ctx, h)
   local tap, wait, waitUntil, shot, expect =
     ctx.tap, ctx.wait, ctx.waitUntil, ctx.shot, ctx.expect
   local engine, game, grid = h.engine, h.game, h.grid
+  local CO = require('src.palette').CO
   local model, ai = h.pbModel, h.pbAi
   local bootBoarding, foeOf, teleport, freeNeighbor, freeTileAwayFrom =
     h.bootBoarding, h.foeOf, h.teleport, h.freeNeighbor, h.freeTileAwayFrom
@@ -193,6 +194,24 @@ return function(ctx, h)
   expect((capU7.x ~= iceX or capU7.y ~= iceY) or capU7.soggy,
     'ice slide did not push the pal past the tapped tile')
   shot('boarding-ice')
+
+  -- Force the ceiling cycle in the old placement loop while still on the
+  -- ice deck: the third message bounced between the first two until its
+  -- retry limit, then overlapped ALL HANDS! No random bark choice is needed.
+  wait(1)
+  engine.floaters = {}
+  engine.addFloat(119, 16, 'ALL HANDS!', CO.gold, 1, true)
+  engine.addFloat(119, 24, '-3', CO.red, 1)
+  engine.addFloat(125, 16, 'SPLASH! -7', CO.white, 1)
+  expect(#engine.floaters == 2, 'gameplay did not evict the obstructing bark')
+  shot('crowded-feedback-combat')
+  -- Reverse arrival order too: chatter may relocate, but never displaces
+  -- gameplay feedback.
+  engine.floaters = {}
+  engine.addFloat(119, 24, '-3', CO.red, 1)
+  engine.addFloat(125, 16, 'SPLASH! -7', CO.white, 1)
+  engine.addFloat(119, 16, 'ALL HANDS!', CO.gold, 1, true)
+  shot('crowded-feedback-reverse')
   engine.setState('sail')
   wait(0.3)
 

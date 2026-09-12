@@ -24,6 +24,10 @@ jobs:
 
   smoke:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [42, 7, 123]
     steps:
       - uses: actions/checkout@v4
       - name: Install LÖVE and xvfb
@@ -33,15 +37,20 @@ jobs:
             https://github.com/love2d/love/releases/download/11.5/love-11.5-x86_64.AppImage
           chmod +x love.AppImage
       - name: Run smoke test
-        run: xvfb-run -a ./love.AppImage --appimage-extract-and-run . --smoke --shots
+        shell: bash
+        run: |
+          set -o pipefail
+          xvfb-run -a ./love.AppImage --appimage-extract-and-run . --smoke --shots --seed=${{ matrix.seed }} 2>&1 | tee smoke-seed-${{ matrix.seed }}.log
       # Per-state PNGs for human eyeballing (no golden-image diffing); the
-      # automated visual gate is the bounds invariant inside the smoke run.
+      # Automated bounds, overlap, and contrast checks run inside the smoke.
       - name: Upload state screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: smoke-shots
-          path: ~/.local/share/love/pirate-pals/*.png
+          name: smoke-seed-${{ matrix.seed }}
+          path: |
+            ~/.local/share/love/pirate-pals/*.png
+            smoke-seed-${{ matrix.seed }}.log
           if-no-files-found: warn
 
   package:
