@@ -653,30 +653,63 @@ end
 -- voyage — same names/roles, back to level 1 (attachment carries, power
 -- doesn't) — and carries their Best Mates bonds forward.
 function M.newGamePlus()
-  M.earnDeed('newvoyage')
-  local prevCrew = {}
+  -- Capture all run-owned co-op state before newGame replaces the run.  Keep
+  -- this as data, rather than references to the old crew, since carried pals
+  -- are deliberately recreated at level 1 below.
+  local prevMode = M.run.mode
+  local prevColors = M.run.colors and {
+    p1 = M.run.colors.p1, p2 = M.run.colors.p2,
+  }
+  local prevCrew, prevOwners = {}, {}
   for _, p in ipairs(M.run.crew) do
     -- Grandma is a per-run rescue, not a carryover pal; each voyage
     -- re-tells her story from Oliver's island.
     if p.role ~= 'grandma' then
       prevCrew[#prevCrew + 1] = { role = p.role, name = p.name }
+      prevOwners[p.name] = M.ownerOf(p)
     end
   end
   local prevBonds = M.run.bondsMade
+  M.earnDeed('newvoyage')
   meta.data.tier = meta.data.tier + 1
   meta.save()
-  M.newGame()
+  M.newGame(prevMode, prevColors)
   if #prevCrew > 0 then
-    M.run.crew, M.run.party = {}, {}
+    M.run.crew, M.run.party, M.run.owners = {}, {}, {}
     for i, pc in ipairs(prevCrew) do
-      M.run.crew[i] = M.makePirate(pc.role, pc.name, 1)
+      local p = M.makePirate(pc.role, pc.name, 1)
+      M.run.crew[i] = p
+      M.run.owners[p.name] = prevOwners[pc.name] or 'p1'
+    end
+
+    -- In co-op, both captains must be playable even when a carried recruit
+    -- happened to precede one of them in the old roster.  Fill the remaining
+    -- slots in roster order; solo retains its captain-first policy.
+    if prevMode == 'captains' then
+      local captains = {}
+      for _, p in ipairs(M.run.crew) do
+        if p.role == 'captain' then
+          local owner = M.run.owners[p.name] == 'p2' and 'p2' or 'p1'
+          captains[owner] = captains[owner] or p
+        end
+      end
+      for _, owner in ipairs({ 'p1', 'p2' }) do
+        if captains[owner] and #M.run.party < M.partyCap() then
+          M.run.party[#M.run.party + 1] = captains[owner]
+        end
+      end
+    else
+      for _, p in ipairs(M.run.crew) do
+        if p.role == 'captain' then
+          M.run.party[1] = p
+        end
+      end
+      if not M.run.party[1] then M.run.party[1] = M.run.crew[1] end
     end
     for _, p in ipairs(M.run.crew) do
-      if p.role == 'captain' then M.run.party[1] = p end
-    end
-    if not M.run.party[1] then M.run.party[1] = M.run.crew[1] end
-    for _, p in ipairs(M.run.crew) do
-      if p ~= M.run.party[1] and #M.run.party < M.partyCap() then
+      local already = false
+      for _, q in ipairs(M.run.party) do if q == p then already = true; break end end
+      if not already and #M.run.party < M.partyCap() then
         M.run.party[#M.run.party + 1] = p
       end
     end

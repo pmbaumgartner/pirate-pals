@@ -6,6 +6,7 @@ return function(ctx, h)
     ctx.tap, ctx.tap2, ctx.tapCell, ctx.wait, ctx.waitUntil, ctx.shot, ctx.expect
   local engine, game, grid, input, timing, shipBattle, personBattle, chart =
     h.engine, h.game, h.grid, h.input, h.timing, h.shipBattle, h.personBattle, h.chart
+  local serialize = require 'src.serialize'
 
   -- Captains sailing: both ships share one sea from the start; P2 drives
   -- ship2 directly via input.p2 (arrows + N/M), no join prompt needed.
@@ -266,4 +267,63 @@ return function(ctx, h)
   expect(engine.cur == 'victory', 'captains victory did not switch state')
   wait(0.4)
   shot('captains-victory')
+
+  -- Follow the actual victory -> Home Port -> New Voyage+ path, rather than
+  -- calling newGamePlus directly.  This also verifies sail.enter restores
+  -- P2 input for the rebuilt co-op run.
+  local runBeforeContinuation = game.run
+  local metaBeforeContinuation = serialize.encode(h.meta.data)
+  tap('z')
+  waitUntil(function() return engine.cur == 'port' and not engine.trans.on end, 5)
+  for _ = 1, 4 do tap('s') end -- P1's down binding; NEW VOYAGE follows four upgrades
+  tap('z')
+  waitUntil(function() return engine.cur == 'sail' and not engine.trans.on end, 5)
+  expect(game.run.mode == 'captains', 'New Voyage+ changed captains into solo play')
+  expect(game.run.colors.p1 == 'white' and game.run.colors.p2 == 'green',
+    'New Voyage+ did not retain captains colors')
+  expect(game.run.ship2 ~= nil, 'New Voyage+ did not rebuild ship2')
+  local p2Crew = false
+  for _, p in ipairs(game.run.crew) do
+    if game.ownerOf(p) == 'p2' then p2Crew = true end
+  end
+  expect(p2Crew, 'New Voyage+ did not retain P2 crew ownership')
+
+  local nextSx, nextSy = game.run.ship2.x, game.run.ship2.y
+  for _, d in ipairs({ 'right', 'left', 'up', 'down' }) do
+    if game.run.ship2.x == nextSx and game.run.ship2.y == nextSy then
+      tap2(d)
+      wait(0.4)
+    end
+  end
+  expect(game.run.ship2.x ~= nextSx or game.run.ship2.y ~= nextSy,
+    'P2 could not steer ship2 after New Voyage+')
+  shot('captains-continuation-sail')
+
+  local nextFoe = game.run.sea.enemies[1]
+  personBattle.start(nextFoe)
+  local hasOwnedP2Unit = false
+  for _, u in ipairs(personBattle.pb.units) do
+    if u.side == 'p' and u.owner == 'p2' then hasOwnedP2Unit = true end
+  end
+  expect(hasOwnedP2Unit, 'P2 could not control an owned boarding unit after New Voyage+')
+  tap2('a')
+  wait(0.2)
+  expect(personBattle.pb.pl.p2.sel and personBattle.pb.pl.p2.sel.owner == 'p2',
+    'P2 input did not select an owned boarding unit after New Voyage+')
+  tap2('a')
+  wait(0.2)
+  expect(personBattle.pb.pl.p2.stage == 'act',
+    'P2 input did not open the action menu for its boarding unit')
+  waitUntil(function() return engine.banner.t >= engine.banner.dur end, 3)
+  shot('captains-continuation-boarding')
+  tap2('b')
+  wait(0.2)
+  engine.setState('sail')
+  wait(0.3)
+
+  -- Leave the following smoke sections their original run/meta context.
+  h.meta.data = serialize.decode(metaBeforeContinuation)
+  h.meta.save()
+  game.run = runBeforeContinuation
+  game.save()
 end

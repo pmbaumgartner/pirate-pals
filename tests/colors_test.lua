@@ -89,6 +89,44 @@ ok(game.load(), 'saved captains run loads back')
 ok(game.colorOf('p1') == 'red' and game.colorOf('p2') == 'blue',
   'colors survive the save/load round-trip')
 
+-- New Voyage+ carries the co-op shape, colors, and ownership while rebuilding
+-- each pal (and therefore resetting levels) as a new object.
+meta.newMeta()
+game.newGame('captains', { p1 = 'red', p2 = 'blue' })
+local p1cap, p2cap = game.run.crew[1], game.run.crew[3]
+local recruit = game.makePirate('strongman', 'BRUNO', 4)
+game.run.crew = { p2cap, recruit, p1cap }
+game.run.owners = { [p1cap.name] = 'p1', [p2cap.name] = 'p2', [recruit.name] = 'p2' }
+game.run.bondsMade = { [game.bondKey(p1cap.name, recruit.name)] = true }
+game.newGamePlus()
+local function assertCoopContinuation(label)
+  ok(game.run.mode == 'captains', label .. ' retained captains mode')
+  ok(game.run.colors.p1 == 'red' and game.run.colors.p2 == 'blue',
+    label .. ' retained player colors')
+  ok(game.run.ship ~= nil and game.run.ship2 ~= nil,
+    label .. ' retained both ships')
+  ok(game.run.owners[p1cap.name] == 'p1' and game.run.owners[p2cap.name] == 'p2'
+    and game.run.owners[recruit.name] == 'p2', label .. ' retained ownership')
+  for _, p in ipairs(game.run.crew) do
+    ok(p.lvl == 1, label .. ' retained level-1 carried crew')
+  end
+  ok(game.run.party[1].name == p1cap.name and game.run.party[2].name == p2cap.name,
+    label .. ' retained captains-first party')
+  for _, p in ipairs(game.run.party) do
+    local found = false
+    for _, q in ipairs(game.run.crew) do if q == p then found = true end end
+    ok(found, label .. ' party references point into crew')
+  end
+  ok(game.run.bondsMade[game.bondKey(p1cap.name, recruit.name)],
+    label .. ' retained bonds')
+end
+assertCoopContinuation('New Voyage+')
+ok(game.run.owners.FIN == nil and game.run.owners.RUE == nil,
+  'New Voyage+ removed generated ownership entries')
+game.save()
+ok(game.load(), 'New Voyage+ co-op run survives save/load')
+assertCoopContinuation('Loaded New Voyage+')
+
 if fails > 0 then
   print(fails .. ' FAILURES')
   os.exit(1)
